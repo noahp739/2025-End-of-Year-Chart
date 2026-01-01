@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Noah's Hot 210</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+<style>
+    /* --- 1. GLOBAL & TYPOGRAPHY --- */
+    :root {
+        --bb-black: #121212;
+        --bb-red: #e10600; /* Official Billboard Red */
+        --bb-green: #00d745;
+        --bb-gray: #f3f3f3;
+        --bb-dark-gray: #555;
+    }
+    
+    body { 
+        font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; 
+        background: #fff; 
+        margin: 0; 
+        padding: 0; 
+        color: var(--bb-black); 
+        -webkit-font-smoothing: antialiased;
+    }
+
+    h1 { 
+        font-size: 56px; 
+        font-weight: 900; 
+        text-align: center; 
+        margin: 40px 0 10px; 
+        letter-spacing: -2px; 
+        text-transform: uppercase;
+        line-height: 1.2;
+    }
+    
+    /* Strike-through styling for the title */
+    h1 s {
+        color: #999;
+        text-decoration-thickness: 4px;
+        text-decoration-color: var(--bb-red);
+        margin-right: 10px;
+    }
+
+    .week { 
+        font-size: 14px; 
+        font-weight: 700; 
+        text-transform: uppercase; 
+        color: var(--bb-dark-gray); 
+        text-align: center; 
+        margin-bottom: 50px; 
+        letter-spacing: 1px;
+    }
+
+    /* --- 2. THE CHART LIST --- */
+    .chart-wrapper {
+        max-width: 1000px;
+        margin: 0 auto;
+        border-top: 5px solid var(--bb-black);
+    }
+
+    /* Grid Layout: Rank | Trend | Image | Info | Stats */
+    .chart-header, .row {
+        display: grid;
+        grid-template-columns: 80px 50px 70px 1fr 240px; 
+        gap: 20px;
+        align-items: center;
+        padding: 15px 10px;
+    }
+
+    .chart-header {
+        background: var(--bb-black);
+        color: #fff;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 1px;
+        position: sticky;
+        top: 0;
+        z-index: 100;
+        text-transform: uppercase;
+    }
+
+    .row {
+        border-bottom: 1px solid #eee;
+        background: #fff;
+        transition: background 0.2s ease;
+    }
+
+    .row:hover {
+        background: #f9f9f9;
+    }
+
+    /* Column: Rank */
+    .rank {
+        font-size: 42px;
+        font-weight: 900;
+        text-align: center;
+        letter-spacing: -2px;
+        line-height: 1;
+    }
+    .rank.crown { position: relative; color: var(--bb-black); }
+    .rank.crown::after { 
+        content: "No. 1"; 
+        display: block; 
+        font-size: 10px; 
+        color: var(--bb-red); 
+        letter-spacing: 1px; 
+        margin-top: -5px;
+        text-transform: uppercase;
+    }
+
+    /* Column: Trend */
+    .trend { text-align: center; font-weight: 800; font-size: 14px; }
+    .trend.up { color: var(--bb-green); }
+    .trend.down { color: var(--bb-red); }
+    .trend.same { color: #ccc; font-size: 18px; }
+    .trend.new { 
+        background: var(--bb-red); 
+        color: #fff; 
+        font-size: 10px; 
+        padding: 3px 6px; 
+        border-radius: 2px;
+        text-transform: uppercase;
+    }
+
+    /* Column: Image */
+    .cover img {
+        width: 60px;
+        height: 60px;
+        object-fit: cover;
+        display: block;
+        box-shadow: 0 4px 8px rgba(0,0,0,0.15);
+    }
+
+    /* Column: Title/Artist */
+    .meta { display: flex; flex-direction: column; justify-content: center; }
+    .title {
+        font-size: 18px;
+        font-weight: 800;
+        text-transform: uppercase;
+        margin-bottom: 4px;
+        letter-spacing: 0.5px;
+        line-height: 1.1;
+    }
+    .artist {
+        font-size: 14px;
+        color: var(--bb-dark-gray);
+        font-weight: 500;
+    }
+
+    /* Column: Stats (Your Custom Labels) */
+    .stats-container {
+        display: flex;
+        justify-content: space-between;
+        text-align: center;
+    }
+    
+    .stat-box {
+        display: flex;
+        flex-direction: column;
+        width: 33%;
+        border-left: 1px solid #eee;
+    }
+    
+    .stat-box:first-child { border-left: none; }
+
+    .stat-label {
+        font-size: 9px;
+        color: #999;
+        font-weight: 800;
+        text-transform: uppercase;
+        margin-bottom: 2px;
+    }
+    
+    .stat-val {
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--bb-black);
+    }
+
+    /* Lower Ranks Styling - Changed to reflect Rank 112 Cutoff */
+    .row.below-cutoff { opacity: 0.7; }
+    .divider-row { 
+        height: 4px; 
+        background: var(--bb-red); 
+        grid-column: 1 / -1; 
+        margin: 0;
+    }
+
+    /* --- 3. STATS DASHBOARD --- */
+    #stats {
+        max-width: 1000px;
+        margin: 80px auto;
+        padding: 40px 20px;
+        background: #fafafa;
+        border-top: 10px solid var(--bb-black);
+    }
+
+    #stats h2 {
+        text-align: center;
+        font-size: 32px;
+        font-weight: 900;
+        text-transform: uppercase;
+        margin-bottom: 40px;
+        letter-spacing: -1px;
+    }
+
+    .charts-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        gap: 40px;
+    }
+
+    .chart-card {
+        background: #fff;
+        padding: 25px;
+        border: 1px solid #eee;
+        border-radius: 8px;
+        box-shadow: 0 2px 10px rgba(0,0,0,0.03);
+    }
+    
+    .chart-container {
+        position: relative; 
+        height: 250px; 
+        width: 100%;
+    }
+
+</style>
+</head>
+<body>
+
+<h1>Noah's Hot <s>100</s> <s>112</s> 210 of 2025</h1>
+<div class="week">My Top 200ish Songs According to Last.FM Streams of 2025</div>
+
+<div class="chart-wrapper">
+    <div class="chart-header">
+        <span style="text-align:center">Rank</span>
+        <span style="text-align:center">Trend</span>
+        <span></span> <span>Song Details</span>
+        <div class="stats-container" style="justify-content: space-around;">
+            <span>Streams</span>
+            <span>Last Year</span>
+            <span>Release</span>
+        </div>
+    </div>
+
+    <div id="chart-list"></div>
+</div>
+
+<div id="stats">
+    <h2>Data Breakdown</h2>
+    <div class="charts-grid">
+        <div class="chart-card"><div class="chart-container"><canvas id="genreChart"></canvas></div></div>
+        <div class="chart-card"><div class="chart-container"><canvas id="yearChart"></canvas></div></div>
+        <div class="chart-card"><div class="chart-container"><canvas id="charliChart"></canvas></div></div>
+        <div class="chart-card"><div class="chart-container"><canvas id="streamsChart"></canvas></div></div>
+        <div class="chart-card"><div class="chart-container"><canvas id="genderChart"></canvas></div></div>
+        <div class="chart-card"><div class="chart-container"><canvas id="monthlyChart"></canvas></div></div>
+    </div>
+</div>
+
+<script>
+const songsURL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQUhdRoYTrOk_-mcn_shhNnjjN0w8J7Qs8a-5TofM5iJnPEGEAZs1Q1b_0AnAbGhtAale4e1uWHVsev/pub?output=csv";
+const statsURL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQUhdRoYTrOk_-mcn_shhNnjjN0w8J7Qs8a-5TofM5iJnPEGEAZs1Q1b_0AnAbGhtAale4e1uWHVsev/pub?gid=768433824&single=true&output=csv";
+
+let statsRows = [];
+
+// 1. Fetch Stats First
+Papa.parse(statsURL, { 
+    download: true, 
+    header: true, 
+    complete: function(results){ 
+        statsRows = results.data; 
+        createCharts(); 
+    } 
+});
+
+// Helper Functions for Stats
+function getColor(cat) {
+    const r = statsRows.find(r => r.Category === cat);
+    // Return custom color or default black
+    return r && r.Color ? r.Color : '#121212';
+}
+function getStat(cat){
+    const r = statsRows.find(r => r.Category === cat);
+    return r ? Number(r.Count) : 0;
+}
+
+// 2. Fetch Songs List
+fetch(songsURL).then(res=>res.text()).then(text=>{
+    const rows = Papa.parse(text,{header:true}).data;
+    const chartContainer = document.getElementById("chart-list");
+    
+    rows.forEach(row => {
+        const rankNum = Number(row.Rank);
+        if(!row.Song) return;
+
+        // Data mapping
+        const song = row.Song;
+        const artist = row.Artist;
+        const image = row.Image;
+        const streams = row.Streams || "0";
+        const lastYear = row["Last Year"];
+        const release = row["Release Date"] || "-";
+
+        // Logic for Trend
+        let trendHTML = '<span class="trend same">&minus;</span>'; // Default dash
+        if (!lastYear) {
+            trendHTML = '<span class="trend new">NEW</span>';
+        } else if (Number(lastYear) > rankNum) {
+            trendHTML = '<span class="trend up">&#9650;</span>'; // Up Arrow
+        } else if (Number(lastYear) < rankNum) {
+            trendHTML = '<span class="trend down">&#9660;</span>'; // Down Arrow
+        }
+
+        // Create Row
+        const div = document.createElement("div");
+        // CHANGED: Using rank > 112 for the cutoff class
+        div.className = "row" + (rankNum > 112 ? " below-cutoff" : "");
+        const rankClass = rankNum === 1 ? "rank crown" : "rank";
+
+        div.innerHTML = `
+            <div class="${rankClass}">${rankNum}</div>
+            
+            <div>${trendHTML}</div>
+            
+            <div class="cover"><img src="${image}" loading="lazy" alt="art"></div>
+            
+            <div class="meta">
+                <div class="title">${song}</div>
+                <div class="artist">${artist}</div>
+            </div>
+            
+            <div class="stats-container">
+                <div class="stat-box">
+                    <span class="stat-label">Streams</span>
+                    <span class="stat-val">${streams}</span>
+                </div>
+                <div class="stat-box">
+                    <span class="stat-label">Last Yr</span>
+                    <span class="stat-val">${lastYear || "-"}</span>
+                </div>
+                <div class="stat-box">
+                    <span class="stat-label">Released</span>
+                    <span class="stat-val">${release}</span>
+                </div>
+            </div>
+        `;
+
+        chartContainer.appendChild(div);
+
+        // CHANGED: Divider appears after 112
+        if(rankNum === 112){
+            const divider = document.createElement("div");
+            divider.className = "divider-row";
+            chartContainer.appendChild(divider);
+        }
+    });
+});
+
+// 3. Create Modern Charts
+function createCharts(){
+    // Global Styling for "Authentic" look
+    Chart.defaults.font.family = "'Helvetica Neue', 'Helvetica', 'Arial', sans-serif";
+    Chart.defaults.color = "#666";
+    
+    const commonOptions = {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+            legend: { 
+                position: 'bottom', 
+                labels: { usePointStyle: true, boxWidth: 8, padding: 20, font: {size: 11, weight: '700'} } 
+            },
+            title: { 
+                display: true, 
+                font: {size: 16, weight: '800'}, 
+                color: '#121212', 
+                padding: {bottom: 20} 
+            }
+        },
+        layout: { padding: 10 }
+    };
+
+    const doughnutOptions = {
+        ...commonOptions,
+        cutout: '85%', // The "Ring" look
+        elements: { arc: { borderWidth: 0 } }
+    };
+
+    const barOptions = {
+        ...commonOptions,
+        scales: {
+            y: { beginAtZero: true, grid: {display: false}, ticks: {display: true} },
+            x: { grid: {display: false}, ticks: {font: {weight: '700'}} }
+        },
+        elements: { bar: { borderRadius: 4 } } // Modern rounded bars
+    };
+
+    // --- CHART INSTANCES ---
+
+    // Genre
+    new Chart(document.getElementById('genreChart'), {
+        type: 'doughnut',
+        data: { 
+            labels: ['K-Pop','Western'], 
+            datasets: [{ 
+                data: [getStat('K-Pop'), getStat('Western')], 
+                backgroundColor: [getColor('K-Pop'), getColor('Western')] 
+            }]
+        },
+        options: { ...doughnutOptions, plugins: { ...doughnutOptions.plugins, title: {display: true, text: 'GENRE SPLIT'} } }
+    });
+
+    // Year
+    new Chart(document.getElementById('yearChart'), {
+        type: 'doughnut',
+        data: { 
+            labels: ['2024','2025','Older'], 
+            datasets: [{ 
+                data: [getStat('2024'), getStat('2025'), getStat('Older')], 
+                backgroundColor: [getColor('2024'), getColor('2025'), getColor('Older')] 
+            }]
+        },
+        options: { ...doughnutOptions, plugins: { ...doughnutOptions.plugins, title: {display: true, text: 'RELEASE YEAR'} } }
+    });
+
+    // Charli XCX (Horizontal Bar for variety)
+    new Chart(document.getElementById('charliChart'), {
+        type: 'bar',
+        data: { 
+            labels: ['Total'], 
+            datasets: [{ 
+                label: 'Charli XCX Songs', 
+                data: [getStat('The Charli xcx Count')], 
+                backgroundColor: getColor('The Charli xcx Count'),
+                barThickness: 50
+            }]
+        },
+        options: { ...barOptions, indexAxis: 'y', plugins: { ...barOptions.plugins, title: {display: true, text: 'CHARLI XCX COUNT'} } }
+    });
+
+    // Streams Comparison
+    new Chart(document.getElementById('streamsChart'), {
+        type: 'bar',
+        data: { 
+            labels: ['2024','2025'], 
+            datasets: [{ 
+                label: 'Total Streams', 
+                data: [getStat('Streams 2024'), getStat('Streams 2025')], 
+                backgroundColor: [getColor('2024'), getColor('2025')] 
+            }]
+        },
+        options: { ...barOptions, plugins: { ...barOptions.plugins, title: {display: true, text: 'TOTAL STREAMS'} } }
+    });
+
+    // Gender
+    new Chart(document.getElementById('genderChart'), {
+        type: 'doughnut',
+        data: { 
+            labels: ['Women','Men','Feat. Man(s)'], 
+            datasets: [{ 
+                data: [getStat('Women'), getStat('Men'), getStat('Feat. Man(s)')], 
+                backgroundColor: [getColor('Women'), getColor('Men'), getColor('Feat. Man(s)')] 
+            }]
+        },
+        options: { ...doughnutOptions, plugins: { ...doughnutOptions.plugins, title: {display: true, text: 'ARTIST GENDER'} } }
+    });
+
+    // Monthly
+    const monthMap = { 'Jan':'January','Feb':'February','Mar':'March','Apr':'April','May':'May','Jun':'June','Jul':'July','Aug':'August','Sep':'September','Oct':'October','Nov':'November','Dec':'December'};
+    const months = Object.keys(monthMap);
+    const m2025 = months.map(k=>getStat(`${monthMap[k]} 2025`));
+    const m2024 = months.map(k=>getStat(`${monthMap[k]} 2024`));
+
+    new Chart(document.getElementById('monthlyChart'), {
+        type: 'bar',
+        data: { 
+            labels: months, 
+            datasets: [
+                { label: '2024', data: m2024, backgroundColor: '#ccc' },
+                { label: '2025', data: m2025, backgroundColor: '#121212' }
+            ]
+        },
+        options: { ...barOptions, plugins: { ...barOptions.plugins, title: {display: true, text: 'MONTHLY ACTIVITY'} } }
+    });
+}
+</script>
+</body>
+</html>
